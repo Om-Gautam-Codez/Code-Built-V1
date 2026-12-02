@@ -13,3 +13,5 @@ A simple Electron app to generate a folder/file structure from pasted text or JS
 
 ## How to Run
 1. Install dependencies:
+2. have .git in your project
+3. in cmd in project folder type "npm start" and USE
