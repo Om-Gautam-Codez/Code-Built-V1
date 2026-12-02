@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Project Builder</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <nav id="main-nav">
+  <button id="nav-paste" class="nav-btn active">Structure Generator</button>
+  <button id="nav-ai" class="nav-btn">AI Code Import</button>
+  <button id="nav-project" class="nav-btn">Project Editor</button>
+  <button id="nav-dev" class="nav-btn">Developer Mode</button>
+</nav>
+
+    <!-- Screen 1 -->
+    <div id="screen-paste" class="screen active">
+      <h1>Paste Your Structure</h1>
+      <p>Use indented list (folders end with <code>/</code>), or JSON.</p>
+      <textarea id="input-structure" placeholder="src/&#10;  components/&#10;    Button.jsx&#10;index.html"></textarea>
+      <div class="button-row">
+        <button id="btn-preview">Preview</button>
+        <button id="btn-done" disabled>Done</button>
+      </div>
+      <div class="button-row" id="done-options" style="display:none;">
+        <button id="btn-zip">Download as ZIP</button>
+        <button id="btn-folder">Save to Folder</button>
+      </div>
+      <div id="preview-tree"></div>
+    </div>
+
+    <!-- Screen 2 -->
+    <div id="screen-project" class="screen">
+      <div class="toolbar">
+        <button id="btn-open-folder">Open Existing Folder</button>
+        <button id="btn-undo" disabled>↶ Undo</button>
+<button id="btn-redo" disabled>↷ Redo</button>
+<button id="btn-save-changes" disabled>Save Changes</button>
+        <span id="project-path"></span>
+      </div>
+      <div class="project-layout">
+        <div id="tree-editor" class="panel">
+          <h3>Project Tree</h3>
+          <div id="tree-container"></div>
+          <div class="tree-actions">
+            <button id="btn-add-folder">+ Folder</button>
+            <button id="btn-add-file">+ File</button>
+            <button id="btn-rename">Rename</button>
+            <button id="btn-delete">Delete</button>
+          </div>
+        </div>
+        <div id="file-editor" class="panel">
+          <h3>File Content</h3>
+          <textarea id="file-content" disabled></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Screen 3: AI Code Import -->
+    <div id="screen-ai-import" class="screen">
+      <h1>AI Code Import</h1>
+      <p>Paste the complete AI response using the <b>Project Builder Machine Response Format</b> (<code>@@OPERATION ... @@END_OPERATION</code>).</p>
+
+      <details class="protocol-help">
+        <summary>📖 Response Format / Protocol Help</summary>
+        <div class="protocol-help-body">
+          <p>Each operation must be wrapped:</p>
+          <pre>@@OPERATION
+@@TYPE: CREATE_FILE
+@@FILE: src/utils/helper.ts
+
+@@CODE
+```ts
+export function helper() { return true; }
+@@END_OPERATION</pre>
+
+<p><b>Supported @@TYPE values:</b></p> <ul> <li><code>CREATE_FILE</code> — needs <code>@@FILE</code> + <code>@@CODE</code></li> <li><code>REPLACE_FILE</code> — needs <code>@@FILE</code> + <code>@@CODE</code></li> <li><code>PATCH_FILE</code> — needs <code>@@FILE</code> + <code>@@TARGET</code> + <code>@@REPLACE_WITH</code></li> <li><code>INSERT_CODE</code> — needs <code>@@FILE</code> + <code>@@ANCHOR</code> + <code>@@CODE</code> (optional <code>@@POSITION: AFTER|BEFORE</code>)</li> <li><code>DELETE_BLOCK</code> — needs <code>@@FILE</code> + <code>@@TARGET</code></li> <li><code>DELETE_FILE</code> — needs <code>@@FILE</code></li> <li><code>RENAME_FILE</code> / <code>MOVE_FILE</code> — needs <code>@@FROM</code> + <code>@@TO</code></li> <li><code>CREATE_FOLDER</code> / <code>DELETE_FOLDER</code> — needs <code>@@FILE</code> (folder path)</li> <li><code>RENAME_FOLDER</code> / <code>MOVE_FOLDER</code> — needs <code>@@FROM</code> + <code>@@TO</code></li> </ul> </div> </details> <div class="ai-import-header"> <label>Target Project Folder:</label> <input type="text" id="ai-project-path" readonly placeholder="Select a project folder..."> <button id="btn-ai-browse">Browse</button> </div> <div class="ai-backup-options"> <label>Backup type:</label> <select id="ai-backup-type"> <option value="zip" selected>ZIP Archive</option> <option value="folder">Folder Copy</option> </select> </div>
+<label>Paste Complete AI Response:</label>
+
+<textarea id="ai-response-input" placeholder="@@OPERATION&#10;@@TYPE: CREATE_FILE&#10;@@FILE: src/App.tsx&#10;&#10;@@CODE&#10;...&#10;@@END_OPERATION"></textarea> <div class="button-row"> <button id="btn-ai-analyze">Analyze Response</button> </div> <div id="ai-errors" class="ai-errors" style="display:none;"></div> <div id="ai-operations-container" style="display:none;"> <h3>Detected Operations <span id="ai-op-summary"></span></h3> <div class="ai-op-controls"> <label><input type="checkbox" id="ai-select-all" checked> Select All</label> <span id="ai-selected-count"></span> </div> <div id="ai-operations-list"></div> <div class="button-row"> <button id="btn-ai-preview">Preview Changes</button> <button id="btn-ai-apply-safe" disabled>Apply All Safe Changes</button> <button id="btn-ai-apply-selected" disabled>Apply Selected</button> </div> </div> <div id="ai-result" class="ai-result" style="display:none;"></div> 
+      <div id="ai-preview-modal" class="modal" style="display:none;">
+        <div class="modal-content">
+          <span id="ai-preview-close" class="close">&times;</span>
+          <h3>Change Preview</h3>
+          <div id="ai-preview-content"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Screen 4: Developer Mode -->
+    <div id="screen-dev" class="screen">
+      <h1>Developer Mode</h1>
+      <p style="color:#555; margin-top:0;">Select a project folder to analyze its structure and setup.</p>
+
+      <div class="dev-header">
+        <label>Project Folder:</label>
+        <input type="text" id="dev-project-path" readonly placeholder="No project selected...">
+        <button id="btn-dev-browse">Browse</button>
+        <button id="btn-dev-recheck" disabled>Recheck</button>
+      </div>
+
+      <div id="dev-error" class="dev-error" style="display:none;"></div>
+
+      <div id="dev-result" style="display:none;">
+
+        <div class="dev-card">
+          <h3>Project</h3>
+          <div class="dev-row"><span class="dev-label">Name:</span><span id="dev-proj-name">—</span></div>
+          <div class="dev-row"><span class="dev-label">Path:</span><span id="dev-proj-path">—</span></div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Detected</h3>
+          <ul id="dev-types-list" class="dev-types"></ul>
+        </div>
+
+        <div class="dev-card">
+          <h3>Setup Summary</h3>
+          <div id="dev-setup-summary"></div>
+        </div>
+
+                <div class="dev-card">
+          <h3>Dependencies</h3>
+          <div id="dev-deps-content"><em style="color:#888;">Not checked yet. Click Browse or Recheck.</em></div>
+          <div id="dev-deps-actions" class="dev-deps-actions">
+            <button id="btn-dev-install" disabled>Install Dependencies</button>
+            <button id="btn-dev-stop-install" disabled>Stop Install</button>
+          </div>
+                    <div id="dev-install-log-wrap" style="margin-top:12px; display:none;">
+            <div style="font-size:12px; color:#666; margin-bottom:4px;">Install Output (live):</div>
+            <pre id="dev-install-log"></pre>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Run Project</h3>
+          <div id="dev-run-content"><em style="color:#888;">Not checked yet. Click Browse or Recheck.</em></div>
+          <div id="dev-run-controls" class="dev-run-controls" style="display:none;">
+            <div class="dev-run-row">
+              <label for="dev-run-select">Command:</label>
+              <select id="dev-run-select"></select>
+            </div>
+            <div class="dev-run-actions">
+              <button id="btn-dev-run-start">▶ Run</button>
+              <button id="btn-dev-run-stop" disabled>■ Stop</button>
+              <button id="btn-dev-run-restart" disabled>↻ Restart</button>
+              <span id="dev-run-status" class="dev-run-status">⚪ Stopped</span>
+            </div>
+                        <div id="dev-run-log-wrap" style="margin-top:12px; display:none;">
+              <div style="font-size:12px; color:#666; margin-bottom:4px;">Runtime Output (live):</div>
+              <pre id="dev-run-log"></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Services / Environment</h3>
+          <div id="dev-svc-content"><em style="color:#888;">Loading...</em></div>
+
+          <div id="dev-svc-suggestions" style="display:none; margin-top:12px;"></div>
+
+          <div class="dev-svc-actions">
+            <button id="btn-dev-svc-add">+ Add Service</button>
+            <button id="btn-dev-svc-checkall" disabled>Check All Status</button>
+          </div>
+
+          <div id="dev-svc-form" style="display:none; margin-top:14px; padding:14px; background:#f9f9f9; border:1px solid #ddd; border-radius:6px;">
+            <div style="font-weight:bold; margin-bottom:10px;" id="dev-svc-form-title">Add Service</div>
+            <div class="dev-svc-form-grid">
+              <label>Name</label>
+              <input type="text" id="dev-svc-f-name" placeholder="e.g. MySQL">
+              <label>Start Command</label>
+              <input type="text" id="dev-svc-f-start" placeholder="e.g. net start MySQL80">
+              <label>Stop Command</label>
+              <input type="text" id="dev-svc-f-stop" placeholder="e.g. net stop MySQL80">
+              <label>Restart Command <span style="font-weight:normal;color:#888;">(optional)</span></label>
+              <input type="text" id="dev-svc-f-restart" placeholder="optional">
+              <label>Status Command <span style="font-weight:normal;color:#888;">(optional)</span></label>
+              <input type="text" id="dev-svc-f-status" placeholder="e.g. sc query MySQL80 | findstr RUNNING">
+              <label>Working Directory <span style="font-weight:normal;color:#888;">(optional)</span></label>
+              <input type="text" id="dev-svc-f-cwd" placeholder="defaults to project folder">
+            </div>
+            <div style="margin-top:12px;">
+              <button id="btn-dev-svc-save">Save</button>
+              <button id="btn-dev-svc-cancel" style="background:#999;">Cancel</button>
+            </div>
+          </div>
+          <div id="dev-svc-log-wrap" style="margin-top:12px; display:none;">
+            <div style="font-size:12px; color:#666; margin-bottom:4px;">Service Output:</div>
+            <pre id="dev-svc-log"></pre>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Verify Project</h3>
+          <div id="dev-verify-content"><em style="color:#888;">Not checked yet. Click Browse or Recheck.</em></div>
+          <div class="dev-verify-actions">
+            <button id="btn-dev-verify-all" disabled>Run All Checks</button>
+            <button id="btn-dev-verify-stop" disabled>Stop</button>
+            <button id="btn-dev-verify-clear" style="background:#666;">Clear Results</button>
+          </div>
+                    <div id="dev-verify-log-wrap" style="margin-top:12px; display:none;">
+            <div style="font-size:12px; color:#666; margin-bottom:4px;">Verify Output (live):</div>
+            <pre id="dev-verify-log"></pre>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Debug Center</h3>
+          <div id="dev-debug-summary" class="dev-debug-summary"></div>
+
+          <div class="dev-debug-filters">
+            <button class="dev-debug-filter active" data-filter="all">All</button>
+            <button class="dev-debug-filter" data-filter="technical">Technical</button>
+            <button class="dev-debug-filter" data-filter="behavioral">Behavioral</button>
+            <button class="dev-debug-filter" data-filter="open">Open</button>
+            <button class="dev-debug-filter" data-filter="resolved">Resolved</button>
+          </div>
+
+          <div id="dev-debug-list" class="dev-debug-list"></div>
+
+          <div class="dev-debug-actions">
+            <button id="btn-dev-debug-add-behavioral">+ Behavioral Issue</button>
+            <button id="btn-dev-debug-add-technical">+ Technical Issue</button>
+            <button id="btn-dev-debug-clear-closed" style="background:#666;">Clear Closed</button>
+          </div>
+
+          <div id="dev-debug-form" style="display:none; margin-top:14px; padding:14px; background:#f9f9f9; border:1px solid #ddd; border-radius:6px;">
+            <div id="dev-debug-form-title" style="font-weight:bold; margin-bottom:10px;">Add Issue</div>
+
+            <div class="dev-debug-form-grid">
+              <label>Title *</label>
+              <input type="text" id="dev-debug-f-title" placeholder="Short summary">
+
+              <label>File (optional)</label>
+              <input type="text" id="dev-debug-f-file" placeholder="src/App.tsx">
+
+              <label>Line (optional)</label>
+              <input type="number" id="dev-debug-f-line" placeholder="42">
+
+              <div class="dev-debug-only-behavioral">
+                <label>Expected</label>
+                <textarea id="dev-debug-f-expected" rows="2" placeholder="What should have happened"></textarea>
+                <label>Actual</label>
+                <textarea id="dev-debug-f-actual" rows="2" placeholder="What actually happened"></textarea>
+                <label>Steps to reproduce</label>
+                <textarea id="dev-debug-f-steps" rows="3" placeholder="1. Open app&#10;2. Click X&#10;3. Observe Y"></textarea>
+                <label>Notes (optional)</label>
+                <textarea id="dev-debug-f-notes" rows="2" placeholder="Additional context"></textarea>
+              </div>
+
+              <div class="dev-debug-only-technical">
+                <label>Command (optional)</label>
+                <input type="text" id="dev-debug-f-command" placeholder="npm run ...">
+                <label>Output / Error</label>
+                <textarea id="dev-debug-f-output" rows="4" placeholder="Paste raw error output"></textarea>
+              </div>
+            </div>
+
+                       <div style="margin-top:12px;">
+              <button id="btn-dev-debug-save">Save Issue</button>
+              <button id="btn-dev-debug-cancel" style="background:#999;">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Snapshots</h3>
+          <div class="dev-snap-actions">
+            <button id="btn-dev-snap-create">📸 Create Snapshot</button>
+            <button id="btn-dev-snap-refresh" style="background:#666;">⟳ Refresh</button>
+          </div>
+                    <div id="dev-snap-list" class="dev-snap-list">
+            <em style="color:#888;">Loading...</em>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>App Identity</h3>
+          <p style="color:#666; font-size:13px; margin-top:0;">These values will be used when building the final application.</p>
+
+          <div class="dev-id-layout">
+            <div class="dev-id-fields">
+              <div class="dev-id-row">
+                <label>Application Name *</label>
+                <input type="text" id="dev-id-name" placeholder="e.g. Decibal">
+              </div>
+              <div class="dev-id-row">
+                <label>Application ID *</label>
+                <input type="text" id="dev-id-appid" placeholder="e.g. com.gautam.decibal">
+                <div class="dev-id-hint">Reverse-DNS format. Must be stable across versions.</div>
+              </div>
+              <div class="dev-id-row">
+                <label>Version *</label>
+                <input type="text" id="dev-id-version" placeholder="1.0.0">
+                <div class="dev-id-hint">Semantic version: MAJOR.MINOR.PATCH</div>
+              </div>
+              <div class="dev-id-row">
+                <label>Publisher</label>
+                <input type="text" id="dev-id-publisher" placeholder="Your Name / Company">
+              </div>
+            </div>
+            <div class="dev-id-logo">
+              <div class="dev-id-logo-preview" id="dev-id-logo-preview">
+                <span style="color:#888; font-size:12px;">No logo</span>
+              </div>
+              <button id="btn-dev-id-choose-logo">📁 Choose Image</button>
+              <button id="btn-dev-id-clear-logo" style="background:#999;">Clear</button>
+              <div class="dev-id-hint" style="margin-top:6px;">PNG recommended, 512×512 or larger.</div>
+            </div>
+          </div>
+
+                    <div class="dev-id-actions">
+            <button id="btn-dev-id-save">💾 Save Identity</button>
+            <span id="dev-id-status" style="margin-left:12px; font-size:13px; color:#2e7d32;"></span>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Build &amp; Release</h3>
+
+          <div id="dev-build-precheck" class="dev-build-precheck">
+            <em style="color:#888;">Loading readiness...</em>
+          </div>
+
+          <div id="dev-build-controls" style="display:none;">
+            <div class="dev-run-row" style="margin-top:12px;">
+              <label for="dev-build-select">Command:</label>
+              <select id="dev-build-select"></select>
+            </div>
+            <div class="dev-run-actions">
+              <button id="btn-dev-build-run">📦 Build Now</button>
+              <button id="btn-dev-build-stop" disabled style="background:#c0392b;">■ Stop</button>
+              <button id="btn-dev-build-rescan" style="background:#666;">⟳ Rescan Artifacts</button>
+              <span id="dev-build-status" class="dev-run-status">⚪ Idle</span>
+            </div>
+          </div>
+
+          <div id="dev-build-log-wrap" style="margin-top:12px; display:none;">
+            <div style="font-size:12px; color:#666; margin-bottom:4px;">Build Output (live):</div>
+            <pre id="dev-build-log"></pre>
+          </div>
+
+                    <div id="dev-build-artifacts-wrap" style="margin-top:16px;">
+            <div style="font-weight:600; font-size:14px; margin-bottom:8px;">📁 Build Artifacts</div>
+            <div id="dev-build-artifacts"><em style="color:#888;">No artifacts yet.</em></div>
+          </div>
+        </div>
+
+        <div class="dev-card">
+          <h3>Update System</h3>
+          <p style="color:#666; font-size:13px; margin-top:0;">Publish build artifacts to a releases folder so installed apps can auto-update.</p>
+
+          <div id="dev-update-readiness" class="dev-update-readiness">
+            <em style="color:#888;">Checking readiness...</em>
+          </div>
+
+          <div style="margin-top:14px;">
+            <label style="font-weight:600; font-size:13px; display:block; margin-bottom:6px;">Releases Folder:</label>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="text" id="dev-update-releases-path" readonly placeholder="No folder selected..." style="flex:1; padding:7px 10px; border:1px solid #ccc; border-radius:4px; font-family:monospace; font-size:12px; background:#fafafa;">
+              <button id="btn-dev-update-choose">📁 Choose Folder</button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-dev-update-publish">🚀 Publish Build to Releases</button>
+            <button id="btn-dev-update-open-folder" style="background:#666;" disabled>📂 Open Releases Folder</button>
+          </div>
+
+          <div id="dev-update-result" style="display:none; margin-top:12px;"></div>
+
+                    <details style="margin-top:16px; border:1px solid #ddd; border-radius:6px; padding:10px 14px; background:#fafafa;">
+            <summary style="cursor:pointer; font-weight:600; font-size:13px;">ℹ️ How the auto-update works (one-time setup in your app)</summary>
+            <div style="margin-top:10px; font-size:13px; line-height:1.6;">
+              <p style="margin-top:0;">Your app needs to check for updates at startup. Add this to your Electron main process file:</p>
+              <pre style="background:#1e1e1e; color:#d4d4d4; padding:10px; border-radius:4px; font-size:11px; overflow-x:auto;">const { autoUpdater } = require('electron-updater');
+
+autoUpdater.checkForUpdatesAndNotify();
+
+autoUpdater.on('update-downloaded', () => {
+  autoUpdater.quitAndInstall();
+});</pre>
+              <p>Then in <code>package.json</code>, add publish config:</p>
+              <pre style="background:#1e1e1e; color:#d4d4d4; padding:10px; border-radius:4px; font-size:11px; overflow-x:auto;">"build": {
+  "publish": [
+    { "provider": "generic", "url": "file:///C:/Path/To/Releases" }
+  ]
+}</pre>
+              <p style="margin-bottom:0;">Replace the URL with your actual releases folder path. Now every build you publish here becomes an update the installed app can pick up.</p>
+            </div>
+          </details>
+        </div>
+
+                                <div class="dev-card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>🤖 Local A.I. Workspace</h3>
+            <span id="ai-memory-badge" style="display:none; font-size:12px; background:#e0f2f1; color:#00796b; padding:4px 8px; border-radius:12px; font-weight:600; border:1px solid #b2dfdb;">🧠 Memory Active</span>
+          </div>
+          
+          <!-- --- YE NAYA CODE YAHAN ADD KAR --- -->
+          <div style="margin-bottom: 10px;">
+            <details style="background:#fff; border:1px solid #ccc; padding:8px; border-radius:4px;">
+              <summary style="cursor:pointer; font-size:13px; font-weight:bold; color:#555;">📜 View Task History</summary>
+              <div id="ai-task-history-list" style="max-height:200px; overflow-y:auto; margin-top:10px; font-size:12px; font-family:monospace;">
+                <em style="color:#888;">No recent tasks.</em>
+              </div>
+            </details>
+          </div>
+          <!-- ---------------------------------- -->
+
+          <div class="ai-controls">
+            <div class="ai-control-row">
+              <label>Provider:</label>
+              <select id="ai-provider-select">
+                <option value="">Loading...</option>
+              </select>
+              <button id="btn-ai-add-provider" style="background:#666;">+ Add Provider</button>
+              <button id="btn-ai-connect">Connect</button>
+              <span id="ai-status" style="margin-left:10px; font-weight:bold; font-size:13px; color:#666;">⚪ Disconnected</span>
+            </div>
+            
+            <div class="ai-control-row">
+              <label>Model:</label>
+              <select id="ai-model-select" disabled>
+                <option value="">Select provider first</option>
+              </select>
+              <button id="btn-ai-refresh-models" style="background:#666;" disabled>⟳ Refresh</button>
+            </div>
+          </div>
+
+                    <div class="ai-chat-container">
+            <div class="ai-chat-messages" id="ai-chat-messages">
+              <div class="ai-message system">Connect a provider and select a model to start chatting.</div>
+            </div>
+          </div>
+          
+                   <div style="margin-bottom: 10px; padding: 8px 12px; background: #fff3cd; border: 1px solid #ffe082; border-radius: 4px; font-size: 13px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" id="ai-allow-write" style="width: 16px; height: 16px; cursor: pointer;">
+              <label for="ai-allow-write" style="cursor: pointer; font-weight: 600; color: #856404; margin: 0;">
+                ⚠️ Allow AI to modify project files
+              </label>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="checkbox" id="ai-allow-execute" style="width: 16px; height: 16px; cursor: pointer;">
+              <label for="ai-allow-execute" style="cursor: pointer; font-weight: 600; color: #856404; margin: 0;">
+                ⚠️ Allow AI to execute commands (Run/Verify)
+              </label>
+            </div>
+          </div>         
+                    <div class="ai-chat-input-row">
+            <textarea id="ai-chat-input" placeholder="Type a message..." rows="2" disabled></textarea>
+            <button id="btn-ai-send" disabled>Send</button>
+          </div>
+        </div>
+
+          <!-- Task History Panel -->
+          <div style="margin-bottom: 10px;">
+            <details style="background:#fff; border:1px solid #ccc; padding:8px; border-radius:4px;">
+              <summary style="cursor:pointer; font-size:13px; font-weight:bold; color:#555;">📜 View Task History</summary>
+              <div id="ai-task-history-list" style="max-height:200px; overflow-y:auto; margin-top:10px; font-size:12px; font-family:monospace;">
+                <em style="color:#888;">No recent tasks.</em>
+              </div>
+            </details>
+          </div>
+
+          <div class="ai-chat-container">
+
+        <!-- AI Memory Modal -->
+        <div id="ai-memory-modal" class="modal" style="display:none;">
+          <div class="modal-content" style="max-width: 600px;">
+            <span id="ai-memory-close" class="close">&times;</span>
+            <h3>🧠 Project Memory Editor</h3>
+            <p style="font-size: 13px; color: #666; margin-bottom: 15px;">AI uses this context to understand your project. You can edit these rules.</p>
+            
+            <div style="margin-bottom: 12px;">
+              <label style="font-weight: bold; font-size: 13px;">Project Name:</label>
+              <input type="text" id="ai-mem-name" style="width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px;">
+            </div>
+            
+            <div style="margin-bottom: 12px;">
+              <label style="font-weight: bold; font-size: 13px;">Rules (One per line):</label>
+              <textarea id="ai-mem-rules" rows="5" style="width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px; font-family: inherit;"></textarea>
+            </div>
+
+            <div style="margin-bottom: 20px;">
+              <label style="font-weight: bold; font-size: 13px;">Current Focus / Notes:</label>
+              <input type="text" id="ai-mem-state" style="width: 100%; padding: 8px; margin-top: 4px; border: 1px solid #ccc; border-radius: 4px;">
+            </div>
+
+            <div style="text-align: right;">
+              <button id="btn-ai-mem-save" style="padding: 8px 16px; background: #007acc; color: white; border: none; border-radius: 4px; cursor: pointer;">Save Memory</button>
+            </div>
+          </div>
+        </div>
+        <div class="dev-card dev-placeholder">
+          <h3>Roadmap — Coming Soon</h3>        
+                                          <div style="padding:10px 0; color:#2e7d32; font-weight:600; font-size:14px;">
+            ✓ All planned Developer Mode phases are now complete.
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+  <script src="renderer.js"></script>
+</body> </html>

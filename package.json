@@ -1,0 +1,49 @@
+{
+  "name": "folder-maker",
+  "version": "1.0.0",
+  "description": "Paste a structure, generate folder or ZIP instantly.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "author": "Your Name",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.10",
+    "fs-extra": "^11.2.0",
+    "puppeteer": "^25.14.0"
+  },
+  "build": {
+    "appId": "com.example.foldermaker",
+    "productName": "Folder Maker",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "styles.css",
+      "renderer.js",
+      "parser.js",
+      "fsEngine.js",
+      "zipEngine.js",
+      "snapshot.js"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}
